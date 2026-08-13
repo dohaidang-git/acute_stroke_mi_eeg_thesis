@@ -1,0 +1,9 @@
+# Data and derived outputs are deliberately not versioned.
+data/
+results/*.json
+results/*.csv
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.cache/
+.venv/
