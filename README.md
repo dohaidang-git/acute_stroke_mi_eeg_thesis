@@ -35,7 +35,7 @@ MPLCONFIGDIR="$PWD/.cache/matplotlib" EEG_DATASET_PATH="$PWD/data/processed/acut
 
 P3 selects one of seven one-second windows and five 8--30 Hz sub-bands only in grouped inner CV, then fits FgMDM on all outer-train subjects. It is inspired by TWFB+DGFMDM in Liu et al., **not an exact reproduction** because the paper does not disclose all DGF/local tangent-space details.
 
-The local thesis runner at `runs/eeg-thesis/stage-10/experiment/` additionally supports `EEG_CHECKPOINT_PATH`: it writes an atomic checkpoint after every held-out subject and resumes only when the condition, seed, dataset hash, sampling rate and relevant TWFB configuration match. A checkpoint with fewer than 50 subjects is a temporary state, not a benchmark result. Copy the updated runner files before publishing this option.
+The runner supports `EEG_CHECKPOINT_PATH`: it writes an atomic checkpoint after every held-out subject and resumes only when the condition, seed, dataset hash, sampling rate and relevant TWFB configuration match. Checkpoints can move to another machine when the NPZ bytes are identical. A checkpoint with fewer than 50 subjects is a temporary state, not a benchmark result.
 
 ## Integrity rules
 

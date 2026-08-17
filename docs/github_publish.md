@@ -32,4 +32,4 @@ git commit -m "Describe change briefly"
 git push
 ```
 
-Trước khi publish checkpoint support, đồng bộ bản runner cập nhật từ `runs/eeg-thesis/stage-10/experiment/main.py` và `training.py` vào `src/`; hiện code source trong thư mục GitHub chưa có checkpoint implementation.
+Checkpoint/resume đã có trong `src/main.py` và `src/training.py`. Kiểm tra `git diff` trước khi commit để chắc các thay đổi source này được đưa lên remote.

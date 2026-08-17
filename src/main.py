@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import os
+import hashlib
+import json
 import time
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -26,6 +29,54 @@ def _subject_ba_values(seed_results: list[dict[str, Any]]) -> np.ndarray:
 
 def _csv_env(name: str) -> list[str]:
     return [part.strip() for part in os.environ.get(name, "").split(",") if part.strip()]
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _checkpoint_context(condition_name: str, seed: int, dataset: EegDataset, config: Config) -> dict[str, Any]:
+    dataset_path = Path(config.dataset_path).resolve()
+    relevant_config = {
+        "broadband_hz": list(config.broadband_hz),
+        "twfb_time_windows_seconds": [list(x) for x in config.twfb_time_windows_seconds],
+        "twfb_filter_banks_hz": [list(x) for x in config.twfb_filter_banks_hz],
+        "covariance_estimators": list(config.covariance_estimators),
+        "minimum_trials_per_class": config.minimum_trials_per_class,
+        "invalid_fold_policy": config.invalid_fold_policy,
+    }
+    return {
+        "condition": condition_name,
+        "seed": int(seed),
+        "dataset_sha256": _sha256(dataset_path),
+        "dataset_shape": [int(x) for x in dataset.epochs.shape],
+        "sampling_rate": float(dataset.sampling_rate),
+        "relevant_config": relevant_config,
+    }
+
+
+def _load_checkpoint(path: str, expected_context: dict[str, Any]) -> list[dict[str, Any]]:
+    checkpoint_path = Path(path)
+    if not checkpoint_path.exists():
+        return []
+    with checkpoint_path.open("r", encoding="utf-8") as handle:
+        checkpoint = json.load(handle)
+    if checkpoint.get("schema") != "eeg_loso_fold_checkpoint_v1":
+        raise ValueError(f"Unsupported checkpoint schema in {checkpoint_path}")
+    if checkpoint.get("context") != expected_context:
+        raise ValueError("Checkpoint context mismatch: dataset, condition, seed, or relevant configuration changed. Refusing unsafe resume.")
+    raw_results = checkpoint.get("raw_results")
+    if not isinstance(raw_results, list):
+        raise ValueError("Checkpoint raw_results must be a list.")
+    subjects = [str(item.get("held_out_subject", item.get("subject_id", ""))) for item in raw_results]
+    if not all(subjects) or len(subjects) != len(set(subjects)):
+        raise ValueError("Checkpoint has missing or duplicate held-out subjects.")
+    print("CHECKPOINT_RESUME", checkpoint_path, f"completed_folds={len(raw_results)}", f"complete={bool(checkpoint.get('complete', False))}")
+    return raw_results
 
 
 def _run_overrides(config: Config) -> tuple[list[str], list[int]]:
@@ -77,6 +128,9 @@ def main() -> None:
         print("SMOKE_TEST_WARNING synthetic_data=True; do not interpret as confirmatory real-dataset performance")
 
     start_time = time.monotonic()
+    checkpoint_path = os.environ.get("EEG_CHECKPOINT_PATH", "").strip()
+    if checkpoint_path and (len(condition_plan) != 1 or len(run_seeds) != 1):
+        raise ValueError("EEG_CHECKPOINT_PATH currently requires exactly one EEG_CONDITIONS value and one EEG_SEEDS value.")
     all_results: dict[str, Any] = {}
 
     for condition_name in condition_plan:
@@ -93,7 +147,14 @@ def main() -> None:
             if "subject_dependent" in condition_name or "diagnostic" in condition_name:
                 seed_results = run_diagnostic_condition(condition_name, dataset, config, seed, start_time)
             else:
-                seed_results = run_loso_condition(condition_name, dataset, config, seed, start_time)
+                context = _checkpoint_context(condition_name, seed, dataset, config) if checkpoint_path else None
+                previous = _load_checkpoint(checkpoint_path, context) if checkpoint_path and context else []
+                seed_results = run_loso_condition(
+                    condition_name, dataset, config, seed, start_time,
+                    completed_results=previous,
+                    checkpoint_path=checkpoint_path or None,
+                    checkpoint_context=context,
+                )
 
             metrics = compute_subject_macro_metrics(seed_results)
             ba_values = _subject_ba_values(seed_results)

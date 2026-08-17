@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import time
 from pathlib import Path
@@ -70,8 +71,37 @@ def _flatten_subject_results(results: list[dict[str, Any]]) -> list[dict[str, An
 def _invalid_result(condition_name: str, seed: int, subject_id: str, message: str) -> dict[str, Any]:
     return {"condition_name": condition_name, "seed": int(seed), "subject_id": subject_id, "status": "invalid_fold", "invalid_reason": message, "metrics": {"balanced_accuracy": float("nan"), "macro_f1": float("nan"), "cohens_kappa": float("nan")}}
 
-def run_loso_condition(condition_name: str, dataset: EegDataset, config: Config, seed: int, start_time: float) -> list[dict[str, Any]]:
+def _write_json_atomic(payload: dict[str, Any], path: str) -> None:
+    """Write JSON atomically so Ctrl-C cannot corrupt a checkpoint."""
+    output = Path(path)
+    if output.parent != Path("."):
+        output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = output.with_name(f".{output.name}.{os.getpid()}.tmp")
+    with temporary.open("w", encoding="utf-8") as handle:
+        json.dump(_to_jsonable(payload), handle, indent=2, sort_keys=True)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, output)
+
+
+def run_loso_condition(
+    condition_name: str,
+    dataset: EegDataset,
+    config: Config,
+    seed: int,
+    start_time: float,
+    *,
+    completed_results: list[dict[str, Any]] | None = None,
+    checkpoint_path: str | None = None,
+    checkpoint_context: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     set_random_seed(seed)
+    completed_by_subject = {
+        str(item.get("held_out_subject", item.get("subject_id", ""))): _copy_result_arrays(item)
+        for item in (completed_results or [])
+        if str(item.get("held_out_subject", item.get("subject_id", "")))
+        and str(item.get("status", "ok")) != "budget_stopped"
+    }
     output: list[dict[str, Any]] = []
     folds = make_loso_folds(dataset)
     total_folds = len(folds)
@@ -83,6 +113,15 @@ def run_loso_condition(condition_name: str, dataset: EegDataset, config: Config,
     )
     for fold_index, fold in enumerate(folds, start=1):
         subject = str(fold["held_out_subject"])
+        if subject in completed_by_subject:
+            output.append(completed_by_subject[subject])
+            print(
+                f"LOSO_PROGRESS condition={condition_name} seed={seed} completed={fold_index}/{total_folds} "
+                f"percent={100.0 * fold_index / max(total_folds, 1):.1f} subject={subject} status=resumed "
+                f"elapsed_minutes={(time.monotonic() - condition_start_time) / 60.0:.1f}",
+                flush=True,
+            )
+            continue
         if time.monotonic() - float(start_time) > config.usable_time_with_margin_seconds:
             output.append({"condition_name": condition_name, "seed": int(seed), "subject_id": subject, "status": "budget_stopped", "metrics": {"balanced_accuracy": float("nan"), "macro_f1": float("nan"), "cohens_kappa": float("nan")}})
             print(
@@ -92,6 +131,8 @@ def run_loso_condition(condition_name: str, dataset: EegDataset, config: Config,
                 f"elapsed_minutes={(time.monotonic() - condition_start_time) / 60.0:.1f}",
                 flush=True,
             )
+            if checkpoint_path and checkpoint_context:
+                _write_json_atomic({"schema": "eeg_loso_fold_checkpoint_v1", "context": checkpoint_context, "raw_results": output, "complete": False}, checkpoint_path)
             return output
         try:
             result = make_condition_instance(condition_name, config).score_subject(dataset, fold["train_indices"], fold["test_indices"], seed)
@@ -108,6 +149,10 @@ def run_loso_condition(condition_name: str, dataset: EegDataset, config: Config,
             f"elapsed_minutes={(time.monotonic() - condition_start_time) / 60.0:.1f}",
             flush=True,
         )
+        if checkpoint_path and checkpoint_context:
+            _write_json_atomic({"schema": "eeg_loso_fold_checkpoint_v1", "context": checkpoint_context, "raw_results": output, "complete": False}, checkpoint_path)
+    if checkpoint_path and checkpoint_context:
+        _write_json_atomic({"schema": "eeg_loso_fold_checkpoint_v1", "context": checkpoint_context, "raw_results": output, "complete": True}, checkpoint_path)
     return output
 
 def run_diagnostic_condition(condition_name: str, dataset: EegDataset, config: Config, seed: int, start_time: float) -> list[dict[str, Any]]:
@@ -353,8 +398,4 @@ def _to_jsonable(value: Any) -> Any:
     return value
 
 def write_results_json(results: dict[str, Any], path: str) -> None:
-    output = Path(path)
-    if output.parent != Path("."):
-        output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("w", encoding="utf-8") as handle:
-        json.dump(_to_jsonable(results), handle, indent=2, sort_keys=True)
+    _write_json_atomic(results, path)
