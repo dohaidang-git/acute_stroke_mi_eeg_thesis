@@ -1,0 +1,12 @@
+Metadata-Version: 2.4
+Name: acute-stroke-mi-eeg-benchmark-v2
+Version: 2.0.0
+Summary: Leakage-aware nested-LOSO acute-stroke MI-EEG benchmark
+Requires-Python: >=3.10
+Requires-Dist: numpy>=1.26
+Requires-Dist: scipy>=1.11
+Requires-Dist: scikit-learn>=1.4
+Requires-Dist: pyriemann>=0.7
+Requires-Dist: mne>=1.6
+Requires-Dist: pandas>=2.0
+Requires-Dist: PyYAML>=6.0

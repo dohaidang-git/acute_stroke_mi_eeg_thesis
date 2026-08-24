@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "acute-stroke-mi-eeg-benchmark-v2"
+version = "2.0.0"
+description = "Leakage-aware nested-LOSO acute-stroke MI-EEG benchmark"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "scikit-learn>=1.4",
+  "pyriemann>=0.7",
+  "mne>=1.6",
+  "pandas>=2.0",
+  "PyYAML>=6.0",
+]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+

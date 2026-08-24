@@ -1,0 +1,16 @@
+protocol_version: nested_loso_v2
+model: tangent_logistic
+conditions: [A, B, C]
+primary_band_hz: [8.0, 30.0]
+filter_order: 4
+feature_preprocessing: train_robust_scaled
+inner_splits: 3
+random_seed: 1001
+covariance_estimators: [oas, ledoit_wolf]
+logistic_c: [0.01, 0.1, 1.0, 10.0]
+csp_components: [2, 4, 6]
+bootstrap_iterations: 5000
+sign_flip_permutations: 10000
+primary_metric: balanced_accuracy
+invalid_fold_policy: fail_closed
+

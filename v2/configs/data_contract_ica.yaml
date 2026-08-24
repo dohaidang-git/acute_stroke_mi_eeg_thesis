@@ -1,0 +1,22 @@
+schema_version: acute_stroke_mi_eeg_v2
+expected_subjects: 50
+expected_trials_per_subject: 40
+expected_trials_per_class: 20
+expected_eeg_channels: 29
+source_sampling_rate_hz: 500.0
+target_sampling_rate_hz: 128.0
+storage_epoch_seconds: [-2.0, 6.0]
+mi_epoch_seconds: [0.0, 4.0]
+baseline_epoch_seconds: [-2.0, 0.0]
+mi_event_value: 2
+anatomical_trial_types: [1, 2]
+signal_units: V
+cleaning_variant: ica_heuristic_avgref
+baseline_semantics_confirmed: false
+ica:
+  highpass_hz: 1.0
+  eog_correlation_threshold: 0.35
+  muscle_ratio_threshold: 1.25
+  max_removed_fraction: 0.25
+  random_state: 20260812
+

@@ -2,6 +2,14 @@
 
 Reproducible code for decoding left/right motor imagery from 50 acute-stroke patients. This repository intentionally excludes EDF, NPZ, outputs, notebooks, and credentials.
 
+The contract-driven rewrite is available in [`v2/`](v2/README.md). V2 keeps
+legacy artifacts unchanged and adds padded epoch storage, complete reflection,
+fold-level trial IDs/inner-CV audit, class-conditional domain-shift analysis,
+and sequential scripts from raw audit through exploratory analysis. Its current
+baselines are Tangent Logistic, CSP-LDA, and Riemannian MDM. The latest complete
+V2 Tangent Logistic A/B/C results and reproducible commands are documented in
+the [V2 README](v2/README.md#kết-quả-lần-chạy-gần-nhất).
+
 ## Included
 
 - `preprocessing/convert_edf_to_npz.py`: P0 converter; only EEG channels, four-second MI event (`value=2`), 128 Hz NPZ; never fabricates data.
